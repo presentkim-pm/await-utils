@@ -8,7 +8,7 @@
          failOnNotice="true"
          displayDetailsOnTestsThatTriggerDeprecations="true">
   <testsuites>
-    <testsuite name="library-name">
+    <testsuite name="await-utils">
       <directory>tests</directory>
     </testsuite>
   </testsuites>
