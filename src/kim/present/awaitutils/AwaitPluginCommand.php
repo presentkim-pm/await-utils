@@ -41,7 +41,7 @@ abstract class AwaitPluginCommand extends AwaitCommand implements PluginOwned{
     /**
      * @phpstan-param TPlugin $plugin
      *
-     * @param string[]        $aliases
+     * @param list<string>    $aliases
      */
     public function __construct(
         Plugin $plugin,

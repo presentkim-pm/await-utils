@@ -38,7 +38,7 @@ use Throwable;
 
 abstract class AwaitCommand extends Command{
 
-    /** @param string[] $aliases */
+    /** @param list<string> $aliases */
     public function __construct(
         string $name,
         Translatable|string $description = "",

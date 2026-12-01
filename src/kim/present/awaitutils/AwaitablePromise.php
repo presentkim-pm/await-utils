@@ -31,6 +31,7 @@ use Generator;
 use GlobalLogger;
 use pocketmine\promise\Promise;
 use pocketmine\promise\PromiseResolver;
+use pocketmine\utils\AssumptionFailedError;
 use SOFe\AwaitGenerator\Await;
 use Throwable;
 
@@ -101,7 +102,7 @@ final class AwaitablePromise{
      *
      * The generator throws the throwable if the promise is rejected.
      *
-     * @return Generator<TValue>
+     * @phpstan-return Generator<mixed, mixed, mixed, TValue>
      */
     public function await() : Generator{
         return yield from Await::promise(fn(Closure $resolve, Closure $reject) => $this->listen($resolve, $reject));
@@ -111,6 +112,7 @@ final class AwaitablePromise{
      * Register a resolve handler
      *
      * @phpstan-param Closure(TValue) : void $resultHandler
+     * @phpstan-return self<TValue>
      */
     public function then(Closure $resultHandler) : self{
         $this->listen($resultHandler, static function(Throwable $throwable) : void{}, false);
@@ -127,6 +129,7 @@ final class AwaitablePromise{
      * @phpstan-param Closure(Throwable) : void  $throwableHandler
      * @phpstan-param class-string<Throwable>|"" $throwableClass The class name of the throwable to catch,
      *                                                           or an empty string to catch all throwables
+     * @phpstan-return self<TValue>
      */
     public function catch(Closure $throwableHandler, string $throwableClass = "") : self{
         $this->catches[$throwableClass] = $throwableHandler;
@@ -143,6 +146,7 @@ final class AwaitablePromise{
      * Register a finally handler (handle both result and throwable)
      *
      * @phpstan-param Closure(TValue|Throwable) : void $handler
+     * @phpstan-return self<TValue>
      */
     public function finally(Closure $handler) : self{
         $this->listen($handler, $handler);
@@ -153,12 +157,14 @@ final class AwaitablePromise{
      * Converts a result to a promise
      * Use this method when the result is already available (e.g. synchronous operation or cached result)
      *
-     * @phpstan-param TValue $result
+     * @phpstan-template T
+     * @phpstan-param T $result
+     * @phpstan-return self<T>
      */
     public static function r2p(mixed $result) : self{
         $resolver = new PromiseResolver();
         $self = new self($resolver->getPromise(), $resolver);
-        $self->settle($result);
+        $self->resolveWith($result);
         return $self;
     }
 
@@ -166,10 +172,12 @@ final class AwaitablePromise{
      * Converts a generator to a promise
      * Use this method when the result is not available yet (e.g. asynchronous operation)
      *
-     * @phpstan-param Generator<TValue> $generator
+     * @phpstan-template T
+     * @phpstan-param Generator<mixed, mixed, mixed, T> $generator
+     * @phpstan-return self<T>
      */
     public static function g2p(Generator $generator) : self{
-        /** @phpstan-var PromiseResolver<TValue> $resolver */
+        /** @phpstan-var PromiseResolver<T> $resolver */
         $resolver = new PromiseResolver();
         $self = new self($resolver->getPromise(), $resolver);
 
@@ -177,11 +185,11 @@ final class AwaitablePromise{
             try{
                 $value = yield from $generator;
             }catch(Throwable $throwable){
-                $self->settle(null, $throwable);
+                $self->rejectWith($throwable);
                 return;
             }
             // Outside the try block: an exception thrown by a handler must not turn the promise into a rejected one
-            $self->settle($value);
+            $self->resolveWith($value);
         });
         return $self;
     }
@@ -190,7 +198,9 @@ final class AwaitablePromise{
      * Converts a generator function to a promise
      * Use this method when the result is not available yet (e.g. asynchronous operation)
      *
-     * @phpstan-param callable() : Generator<TValue> $callable
+     * @phpstan-template T
+     * @phpstan-param callable() : Generator<mixed, mixed, mixed, T> $callable
+     * @phpstan-return self<T>
      */
     public static function f2p(callable $callable) : self{
         return self::g2p($callable());
@@ -204,33 +214,40 @@ final class AwaitablePromise{
      */
     private function listen(Closure $onSuccess, Closure $onFailure, bool $handlesFailure = true) : void{
         if($this->state === true){
-            $onSuccess($this->value);
+            /** @phpstan-var TValue $value */
+            $value = $this->value;
+            $onSuccess($value);
         }elseif($this->state === false){
             $this->errorHandled = $this->errorHandled || $handlesFailure;
-            $onFailure($this->lastError);
+            $onFailure($this->lastError ?? throw new AssumptionFailedError("A rejected promise has a throwable"));
         }else{
             $this->listeners[] = [$onSuccess, $onFailure, $handlesFailure];
         }
     }
 
     /** @phpstan-param TValue $value */
-    private function settle(mixed $value, ?Throwable $throwable = null) : void{
+    private function resolveWith(mixed $value) : void{
         if($this->state !== null){
             return; // already settled, never resolve or reject the real promise twice
         }
 
         $listeners = $this->listeners;
         $this->listeners = [];
-        if($throwable === null){
-            $this->state = true;
-            $this->value = $value;
-            $this->resolver->resolve($value);
-            foreach($listeners as [$onSuccess]){
-                $onSuccess($value);
-            }
+        $this->state = true;
+        $this->value = $value;
+        $this->resolver->resolve($value);
+        foreach($listeners as [$onSuccess]){
+            $onSuccess($value);
+        }
+    }
+
+    private function rejectWith(Throwable $throwable) : void{
+        if($this->state !== null){
             return;
         }
 
+        $listeners = $this->listeners;
+        $this->listeners = [];
         $this->state = false;
         $this->lastError = $throwable;
         $this->resolver->reject();
