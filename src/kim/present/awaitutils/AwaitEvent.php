@@ -31,7 +31,9 @@ use Generator;
 use pocketmine\event\Event;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
+use pocketmine\event\player\PlayerQuitEvent;
 use pocketmine\event\RegisteredListener;
+use pocketmine\player\Player;
 use pocketmine\plugin\Plugin;
 use pocketmine\plugin\PluginException;
 use pocketmine\timings\Timings;
@@ -103,5 +105,32 @@ final class AwaitEvent{
                 $handlerList->unregister($listener);
             }
         }
+    }
+
+    /**
+     * Runs the generator and returns its result, or throws {@see PlayerQuitException} when the player leaves first.
+     *
+     * When the player leaves, the generator is interrupted with {@see \SOFe\AwaitGenerator\RaceLostException}, so it
+     * can clean up in a `finally` block.
+     *
+     * @param Plugin|null $plugin the plugin that owns the quit listener, the registered plugin when null
+     *
+     * @phpstan-template T
+     * @phpstan-param Generator<mixed, mixed, mixed, T> $generator
+     * @phpstan-return Generator<mixed, mixed, mixed, T>
+     * @throws PlayerQuitException
+     */
+    public static function untilQuit(Player $player, Generator $generator, ?Plugin $plugin = null) : Generator{
+        if(!$player->isConnected()){
+            throw new PlayerQuitException("{$player->getName()} is not connected");
+        }
+        [$which, $result] = yield from Await::safeRace([
+            "value" => $generator,
+            "quit" => self::next(PlayerQuitEvent::class, static fn(PlayerQuitEvent $event) : bool => $event->getPlayer() === $player, $plugin)
+        ]);
+        if($which === "quit"){
+            throw new PlayerQuitException("{$player->getName()} left");
+        }
+        return $result;
     }
 }
