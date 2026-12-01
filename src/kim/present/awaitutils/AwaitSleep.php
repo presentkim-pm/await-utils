@@ -31,27 +31,24 @@ use Generator;
 use pocketmine\plugin\Plugin;
 use pocketmine\scheduler\ClosureTask;
 use pocketmine\scheduler\TaskHandler;
-use pocketmine\scheduler\TaskScheduler;
 use pocketmine\Server;
 use RuntimeException;
 use SOFe\AwaitGenerator\Await;
 
 final class AwaitSleep{
-    private static ?TaskScheduler $scheduler = null;
-
-    /** Register the scheduler used by sleep() and timeout() from a plugin */
+    /** Same as {@see AwaitUtils::register()} */
     public static function register(Plugin $plugin) : void{
-        self::$scheduler = $plugin->getScheduler();
+        AwaitUtils::register($plugin);
     }
 
-    /** Unregister the scheduler */
+    /** Same as {@see AwaitUtils::unregister()} */
     public static function unregister() : void{
-        self::$scheduler = null;
+        AwaitUtils::unregister();
     }
 
-    /** Check if the scheduler is registered */
+    /** Same as {@see AwaitUtils::isRegistered()} */
     public static function isRegistered() : bool{
-        return self::$scheduler !== null;
+        return AwaitUtils::isRegistered();
     }
 
     /**
@@ -60,12 +57,16 @@ final class AwaitSleep{
      * A value of 0 or less resumes on the next tick. The generator is NOT resumed when the scheduler
      * cancels the task (for example when the registered plugin is disabled), it is simply left suspended.
      * When the sleeping generator is interrupted (for example by losing {@see timeout()}), the task is cancelled.
+     *
+     * @param Plugin|null $plugin the plugin whose scheduler runs the task, the registered plugin when null
+     * @phpstan-return Generator<mixed, mixed, mixed, void>
      */
-    public static function sleep(int $ticks) : Generator{
-        $scheduler = self::$scheduler;
-        if($scheduler === null){
+    public static function sleep(int $ticks, ?Plugin $plugin = null) : Generator{
+        $plugin ??= AwaitUtils::getPlugin();
+        if($plugin === null){
             throw new RuntimeException("AwaitSleep is not registered");
         }
+        $scheduler = $plugin->getScheduler();
 
         /** @var TaskHandler<ClosureTask>|null $handler */
         $handler = null;
@@ -87,15 +88,16 @@ final class AwaitSleep{
      * On timeout the generator is interrupted with {@see \SOFe\AwaitGenerator\RaceLostException}, so it can clean
      * up in a `finally` block.
      *
-     * @template T
+     * @param Plugin|null $plugin the plugin whose scheduler counts the ticks, the registered plugin when null
+     * @phpstan-template T
      * @phpstan-param Generator<mixed, mixed, mixed, T> $generator
      * @phpstan-return Generator<mixed, mixed, mixed, T>
      * @throws TimeoutException
      */
-    public static function timeout(Generator $generator, int $ticks) : Generator{
+    public static function timeout(Generator $generator, int $ticks, ?Plugin $plugin = null) : Generator{
         [$which, $result] = yield from Await::safeRace([
             "value" => $generator,
-            "timeout" => self::sleep($ticks)
+            "timeout" => self::sleep($ticks, $plugin)
         ]);
         if($which === "timeout"){
             throw new TimeoutException("Timed out after $ticks ticks");

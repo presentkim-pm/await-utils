@@ -26,10 +26,11 @@ declare(strict_types=1);
 namespace kim\present\awaitutils;
 
 use Generator;
+use pocketmine\plugin\Plugin;
 
 /** Task based fake sleep for a given number of ticks, see {@see AwaitSleep::sleep()} */
-function asleep(int $ticks) : Generator{
-    return yield from AwaitSleep::sleep($ticks);
+function asleep(int $ticks, ?Plugin $plugin = null) : Generator{
+    return yield from AwaitSleep::sleep($ticks, $plugin);
 }
 
 /**
@@ -37,8 +38,8 @@ function asleep(int $ticks) : Generator{
  *
  * @throws TimeoutException
  */
-function timeout(Generator $generator, int $ticks) : Generator{
-    return yield from AwaitSleep::timeout($generator, $ticks);
+function timeout(Generator $generator, int $ticks, ?Plugin $plugin = null) : Generator{
+    return yield from AwaitSleep::timeout($generator, $ticks, $plugin);
 }
 
 /** Converts seconds to server ticks, see {@see AwaitSleep::seconds()} */

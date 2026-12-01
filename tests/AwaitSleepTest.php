@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace kim\present\awaitutils\tests;
 
 use kim\present\awaitutils\AwaitSleep;
+use kim\present\awaitutils\AwaitUtils;
 use kim\present\awaitutils\TimeoutException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversFunction;
@@ -17,6 +18,7 @@ use function kim\present\awaitutils\asleep;
 use function kim\present\awaitutils\timeout;
 
 #[CoversClass(AwaitSleep::class)]
+#[CoversClass(AwaitUtils::class)]
 #[CoversFunction("kim\\present\\awaitutils\\asleep")]
 #[CoversFunction("kim\\present\\awaitutils\\timeout")]
 final class AwaitSleepTest extends TestCase{
@@ -170,5 +172,18 @@ final class AwaitSleepTest extends TestCase{
     public function testSeconds() : void{
         self::assertSame(30, AwaitSleep::seconds(1.5));
         self::assertSame(0, AwaitSleep::seconds(0));
+    }
+
+    public function testSleepWithPluginArgumentNeedsNoRegistration() : void{
+        AwaitSleep::unregister();
+        $plugin = $this->createStub(Plugin::class);
+        $plugin->method("getScheduler")->willReturn($this->scheduler);
+        $done = false;
+        Await::f2c(function() use ($plugin, &$done) : \Generator{
+            yield from AwaitSleep::sleep(1, $plugin);
+            $done = true;
+        });
+        $this->tick(1);
+        self::assertTrue($done);
     }
 }
