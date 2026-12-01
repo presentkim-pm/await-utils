@@ -38,8 +38,8 @@ libraries (await-sleep, await-command, awaitable-promise) and are now one packag
 
 - **Sleep and timeout** : `AwaitSleep::sleep()` waits ticks on the plugin scheduler, `AwaitSleep::timeout()` gives a
   generator a time limit and interrupts it when the limit is hit
-- **Events and async tasks** : `AwaitEvent::next()` waits for an event, `AwaitEvent::untilQuit()` stops a flow when
-  the player leaves, `AwaitAsyncTask::submit()` returns an AsyncTask result
+- **Events and async tasks** : `AwaitEvent::next()` waits for an event, `AwaitInteract` waits for a block or entity click,
+  `AwaitEvent::untilQuit()` stops a flow when the player leaves, `AwaitAsyncTask::submit()` returns an AsyncTask result
 - **Generator commands** : `AwaitCommand::onExecute()` is a generator, errors are reported to the sender
 - **Awaitable promises** : `AwaitablePromise` exposes a generator result as a promise with `then()` / `catch()` /
   `finally()`, or back as a generator with `await()`
@@ -148,6 +148,23 @@ Await::f2c(function() use ($player) : \Generator{
   the event there. Pass a lower priority (and cancel the event yourself) when you need to.
 - The listener is removed as soon as the generator gets the event, times out or is interrupted.
 
+### Clicks
+
+```php
+use kim\present\awaitutils\AwaitInteract;
+
+$player->getInventory()->addItem(AwaitInteract::tagTool(VanillaItems::STICK()->setCustomName("Select a corner"), "corner"));
+
+$first = yield from AwaitInteract::block($player, tool: "corner");
+$second = yield from AwaitInteract::block($player, tool: "corner");
+$this->createArea($first->getBlock()->getPosition(), $second->getBlock()->getPosition());
+
+$click = yield from AwaitInteract::entity($player, fn($e) : bool => $e->getEntity() instanceof Villager);
+```
+
+`block()` and `entity()` cancel the matching click by default so the tool does not break or use anything; pass
+`cancel: false` to only watch it.
+
 ### Async tasks
 
 ```php
@@ -225,6 +242,9 @@ All classes and functions are in `kim\present\awaitutils`.
 | `asleep()`, `timeout()`, `seconds()`                                                  | Function shorthands of the three methods above                              |
 | `AwaitEvent::next(string $event, ?Closure $filter = null, ?Plugin $plugin = null, int $priority = MONITOR, bool $handleCancelled = false)` | Returns the next event that passes the filter |
 | `AwaitEvent::untilQuit(Player $player, Generator $generator, ?Plugin $plugin = null)` | Returns the generator's result, throws `PlayerQuitException` if the player leaves first |
+| `AwaitInteract::block(Player $player, ?Closure $filter = null, ?string $tool = null, bool $cancel = true, ?Plugin $plugin = null)` | Returns the player's next `PlayerInteractEvent` |
+| `AwaitInteract::entity(Player $player, ...)` (same arguments)                          | Returns the player's next `PlayerEntityInteractEvent`                       |
+| `AwaitInteract::tagTool(Item $item, string $toolId) : Item` / `isTool(Item, string)`  | Tag a copy of an item as a tool / check the tag                             |
 | `AwaitAsyncTask::submit(?AsyncPool $pool = null) : Generator`                         | Submits the task and returns its result                                     |
 | `AwaitCommand::__construct(name, description = "", usage = null, aliases = [])`       | Same arguments as `Command`                                                 |
 | `AwaitCommand::onExecute(CommandSender, string $commandLabel, array $args) : Generator` | Abstract, the command body                                                |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+### ✨ Features
+- `AwaitInteract::block()` and `AwaitInteract::entity()`: wait for the player's next block or entity click, optionally
+  only with a tool item, and cancel it by default.
+- `AwaitInteract::tagTool()` and `AwaitInteract::isTool()`: mark an item as a tool with an NBT tag and check it.
+
 ## 1.1.0
 
 ### ✨ Features
