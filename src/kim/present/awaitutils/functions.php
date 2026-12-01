@@ -26,17 +26,9 @@ declare(strict_types=1);
 
 namespace kim\present\awaitutils;
 
-final class AwaitUtils{
-    /** This class only provides static members and cannot be instantiated. */
-    private function __construct(){
-    }
+use Generator;
 
-    /**
-     * Returns a greeting for the given name.
-     *
-     * This is an example method, replace it with your own library code.
-     */
-    public static function greet(string $name) : string{
-        return "Hello, {$name}!";
-    }
+/** Task based fake sleep for a given number of ticks */
+function asleep(int $ticks) : Generator{
+    yield from AwaitSleep::sleep($ticks);
 }

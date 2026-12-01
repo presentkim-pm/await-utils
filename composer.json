@@ -1,11 +1,12 @@
 {
   "name": "presentkim/await-utils",
-  "description": "A library for axolotl-pm/PocketMine-MP",
+  "description": "await-generator utilities for axolotl-pm/PocketMine-MP: tick sleep and timeout, generator commands, awaitable promises",
   "type": "library",
   "license": "MIT",
   "require": {
     "php": "^8.4",
-    "pocketmine/pocketmine-mp": "^5.0"
+    "pocketmine/pocketmine-mp": "^5.0",
+    "sof3/await-generator": "^3.6.1"
   },
   "require-dev": {
     "axolotl-pm/pocketmine-mp": "^5.51",
@@ -14,7 +15,10 @@
   "autoload": {
     "psr-4": {
       "kim\\present\\awaitutils\\": "src/kim/present/awaitutils/"
-    }
+    },
+    "files": [
+      "src/kim/present/awaitutils/functions.php"
+    ]
   },
   "autoload-dev": {
     "psr-4": {
