@@ -19,7 +19,6 @@
  *  ( . .) ♥
  *  c(")(")
  *
- * @noinspection PhpUnused
  */
 
 declare(strict_types=1);
@@ -28,7 +27,21 @@ namespace kim\present\awaitutils;
 
 use Generator;
 
-/** Task based fake sleep for a given number of ticks */
+/** Task based fake sleep for a given number of ticks, see {@see AwaitSleep::sleep()} */
 function asleep(int $ticks) : Generator{
-    yield from AwaitSleep::sleep($ticks);
+    return yield from AwaitSleep::sleep($ticks);
+}
+
+/**
+ * Runs the generator with a time limit, see {@see AwaitSleep::timeout()}
+ *
+ * @throws TimeoutException
+ */
+function timeout(Generator $generator, int $ticks) : Generator{
+    return yield from AwaitSleep::timeout($generator, $ticks);
+}
+
+/** Converts seconds to server ticks, see {@see AwaitSleep::seconds()} */
+function seconds(float $seconds) : int{
+    return AwaitSleep::seconds($seconds);
 }
