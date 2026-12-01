@@ -30,7 +30,7 @@ use pocketmine\plugin\Plugin;
 
 /** Task based fake sleep for a given number of ticks, see {@see AwaitSleep::sleep()} */
 function asleep(int $ticks, ?Plugin $plugin = null) : Generator{
-    return yield from AwaitSleep::sleep($ticks, $plugin);
+    yield from AwaitSleep::sleep($ticks, $plugin);
 }
 
 /**

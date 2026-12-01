@@ -102,6 +102,7 @@ final class AwaitSleep{
         if($which === "timeout"){
             throw new TimeoutException("Timed out after $ticks ticks");
         }
+        /** @phpstan-var T $result */
         return $result;
     }
 

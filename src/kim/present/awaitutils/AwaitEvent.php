@@ -80,6 +80,7 @@ final class AwaitEvent{
                 $event, $filter, $plugin, $priority, $handleCancelled, $handlerList, &$listener
             ) : void{
                 $done = false;
+                /** @phpstan-param TEvent $called */
                 $handler = static function(Event $called) use ($filter, $resolve, $reject, &$done) : void{
                     if($done){
                         return;
@@ -131,6 +132,7 @@ final class AwaitEvent{
         if($which === "quit"){
             throw new PlayerQuitException("{$player->getName()} left");
         }
+        /** @phpstan-var T $result */
         return $result;
     }
 }
