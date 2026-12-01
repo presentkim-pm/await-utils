@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+
+### ✨ Features
+- `AwaitEvent::next()`: waits for the next event of a class that passes a filter. The listener is removed as soon as the
+  generator finishes or is interrupted, so it combines with `AwaitSleep::timeout()`.
+- `AwaitEvent::untilQuit()`: runs a generator until the player leaves, then throws `PlayerQuitException`.
+- `AwaitAsyncTask`: an `AsyncTask` whose result is awaited with `yield from $task->submit()`.
+- `AwaitablePromise::all()` and `AwaitablePromise::any()` (rejects with `AllRejectedException`).
+- `AwaitSleep::sleep()`, `AwaitSleep::timeout()`, `asleep()` and `timeout()` take an optional plugin, for plugins that
+  share one unshaded copy of the library.
+
+### 🔄 Changes
+- The registered plugin moved to the new `AwaitUtils` class (`register()`, `unregister()`, `isRegistered()`). The
+  `AwaitSleep` methods of the same names still work and forward to it.
+- PHPStan (level 8) runs in CI; the generic types of `AwaitablePromise` and `AwaitCommand` were tightened accordingly.
+
 ## 1.0.0
 
 First release. Merges [await-sleep](https://github.com/presentkim-pm/await-sleep) 2.0.0,

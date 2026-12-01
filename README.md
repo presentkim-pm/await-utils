@@ -38,6 +38,8 @@ libraries (await-sleep, await-command, awaitable-promise) and are now one packag
 
 - **Sleep and timeout** : `AwaitSleep::sleep()` waits ticks on the plugin scheduler, `AwaitSleep::timeout()` gives a
   generator a time limit and interrupts it when the limit is hit
+- **Events and async tasks** : `AwaitEvent::next()` waits for an event, `AwaitEvent::untilQuit()` stops a flow when
+  the player leaves, `AwaitAsyncTask::submit()` returns an AsyncTask result
 - **Generator commands** : `AwaitCommand::onExecute()` is a generator, errors are reported to the sender
 - **Awaitable promises** : `AwaitablePromise` exposes a generator result as a promise with `then()` / `catch()` /
   `finally()`, or back as a generator with `await()`
@@ -82,17 +84,19 @@ The message of the `RuntimeException` thrown by `sleep()` without registration i
 
 ### Sleep and timeout
 
-Register your plugin once, so `AwaitSleep` knows which scheduler to use.
+Register your plugin once, so the helpers know which scheduler and listener owner to use. Every helper also takes an
+optional plugin argument, which is needed when several plugins share one unshaded copy of the library.
 
 ```php
 use kim\present\awaitutils\AwaitSleep;
+use kim\present\awaitutils\AwaitUtils;
 use kim\present\awaitutils\TimeoutException;
 use pocketmine\plugin\PluginBase;
 use SOFe\AwaitGenerator\Await;
 
 class TestPlugin extends PluginBase{
     public function onLoad() : void{
-        AwaitSleep::register($this);
+        AwaitUtils::register($this);
     }
 
     public function onEnable() : void{
@@ -113,6 +117,55 @@ class TestPlugin extends PluginBase{
 - When the plugin that registered the scheduler is disabled, the scheduler cancels its tasks and the sleeping
   generators are never resumed (they are simply released). A tick count of 0 or less resumes on the next tick.
 - When `timeout()` runs out, the generator gets a `RaceLostException` thrown in, so it can clean up in a `finally` block.
+
+### Events
+
+```php
+use kim\present\awaitutils\AwaitEvent;
+use kim\present\awaitutils\AwaitSleep;
+use kim\present\awaitutils\PlayerQuitException;
+use kim\present\awaitutils\TimeoutException;
+use pocketmine\event\player\PlayerChatEvent;
+
+Await::f2c(function() use ($player) : \Generator{
+    $player->sendMessage("Type the name of your town in the chat (30 seconds)");
+    try{
+        $event = yield from AwaitEvent::untilQuit($player, AwaitSleep::timeout(
+            AwaitEvent::next(PlayerChatEvent::class, fn(PlayerChatEvent $e) : bool => $e->getPlayer() === $player),
+            AwaitSleep::seconds(30)
+        ));
+    }catch(TimeoutException){
+        $player->sendMessage("Too late");
+        return;
+    }catch(PlayerQuitException){
+        return; // the player left, nothing to clean up
+    }
+    $this->createTown($player, $event->getMessage());
+});
+```
+
+- `next()` listens at `MONITOR` priority by default and resumes the generator inside the event call, so do not change
+  the event there. Pass a lower priority (and cancel the event yourself) when you need to.
+- The listener is removed as soon as the generator gets the event, times out or is interrupted.
+
+### Async tasks
+
+```php
+use kim\present\awaitutils\AwaitAsyncTask;
+
+final class HashTask extends AwaitAsyncTask{
+    public function __construct(private string $data){}
+
+    public function onRun() : void{
+        $this->setResult(hash("sha256", $this->data));
+    }
+}
+
+$hash = yield from (new HashTask($data))->submit();
+```
+
+`onCompletion()` is used by `AwaitAsyncTask` and cannot be overridden. An exception in `onRun()` crashes the worker as
+with any AsyncTask, so return failures through the result.
 
 ### Generator commands
 
@@ -150,6 +203,9 @@ Promise::f2p(fn() => Something::getAsync())
 $result = yield from Promise::r2p(Something::getSync())->await(); // throws when the promise was rejected
 ```
 
+`AwaitablePromise::all([...])` waits for every promise and keeps the keys, `AwaitablePromise::any([...])` takes the first
+that resolves and rejects with `AllRejectedException` only when all of them fail.
+
 A throwable that nothing handles (no matching `catch()`, no `finally()` and no `await()`) is logged with `GlobalLogger`
 when the `AwaitablePromise` is destroyed, so it never vanishes silently.
 
@@ -161,12 +217,15 @@ All classes and functions are in `kim\present\awaitutils`.
 
 | Member                                                                               | Description                                                                 |
 |--------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| `AwaitSleep::register(Plugin $plugin)`                                                | Use the plugin's scheduler (the last registered plugin wins)                |
-| `AwaitSleep::unregister()` / `isRegistered() : bool`                                  | Forget the scheduler / whether one is registered                            |
-| `AwaitSleep::sleep(int $ticks) : Generator`                                           | Resumes after `$ticks` ticks, throws `RuntimeException` if not registered   |
-| `AwaitSleep::timeout(Generator $generator, int $ticks) : Generator`                   | Returns the generator's result, throws `TimeoutException` after `$ticks`    |
+| `AwaitUtils::register(Plugin $plugin)` / `unregister()` / `isRegistered()`             | Default plugin of every helper (the last registered plugin wins)            |
+| `AwaitSleep::register()` / `unregister()` / `isRegistered()`                          | Same as the `AwaitUtils` methods, kept for 1.0 code                         |
+| `AwaitSleep::sleep(int $ticks, ?Plugin $plugin = null) : Generator`                   | Resumes after `$ticks` ticks, throws `RuntimeException` if no plugin        |
+| `AwaitSleep::timeout(Generator $generator, int $ticks, ?Plugin $plugin = null)`       | Returns the generator's result, throws `TimeoutException` after `$ticks`    |
 | `AwaitSleep::seconds(float $seconds) : int`                                           | Seconds to ticks (20 per second), rounded                                   |
 | `asleep()`, `timeout()`, `seconds()`                                                  | Function shorthands of the three methods above                              |
+| `AwaitEvent::next(string $event, ?Closure $filter = null, ?Plugin $plugin = null, int $priority = MONITOR, bool $handleCancelled = false)` | Returns the next event that passes the filter |
+| `AwaitEvent::untilQuit(Player $player, Generator $generator, ?Plugin $plugin = null)` | Returns the generator's result, throws `PlayerQuitException` if the player leaves first |
+| `AwaitAsyncTask::submit(?AsyncPool $pool = null) : Generator`                         | Submits the task and returns its result                                     |
 | `AwaitCommand::__construct(name, description = "", usage = null, aliases = [])`       | Same arguments as `Command`                                                 |
 | `AwaitCommand::onExecute(CommandSender, string $commandLabel, array $args) : Generator` | Abstract, the command body                                                |
 | `AwaitCommand::init() : void`                                                         | Optional hook called at the end of the constructor                          |
@@ -174,6 +233,7 @@ All classes and functions are in `kim\present\awaitutils`.
 | `AwaitablePromise::g2p(Generator)` / `f2p(callable)` / `r2p(mixed)`                   | Promise from a generator, a generator function, or a ready result           |
 | `then(Closure)` / `catch(Closure, string $class = "")` / `finally(Closure)`           | Result handler / first matching throwable handler / both                    |
 | `await() : Generator` / `getRealPromise() : Promise`                                  | Back to a generator / the wrapped PocketMine promise                        |
+| `AwaitablePromise::all(array)` / `any(array)`                                         | All results with the same keys / the first result                           |
 
 -----
 
@@ -182,6 +242,7 @@ All classes and functions are in `kim\present\awaitutils`.
 ```sh
 composer install --ignore-platform-req='ext-*'
 composer test
+composer analyse # PHPStan
 ```
 
 The server's native extensions are not needed for the tests, so `ext-*` requirements are ignored on install.
