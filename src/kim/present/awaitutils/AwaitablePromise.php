@@ -207,6 +207,67 @@ final class AwaitablePromise{
     }
 
     /**
+     * A promise resolved with the results of all the given promises (same keys), or rejected with the first
+     * throwable of one of them
+     *
+     * @phpstan-template TKey of array-key
+     * @phpstan-template T
+     * @phpstan-param array<TKey, AwaitablePromise<T>> $promises
+     * @phpstan-return self<array<TKey, T>>
+     */
+    public static function all(array $promises) : self{
+        if($promises === []){
+            return self::r2p([]);
+        }
+        $resolver = new PromiseResolver();
+        $self = new self($resolver->getPromise(), $resolver);
+        $results = [];
+        $remaining = count($promises);
+        foreach($promises as $key => $promise){
+            $promise->listen(static function(mixed $value) use ($self, $key, $promises, &$results, &$remaining) : void{
+                $results[$key] = $value;
+                if(--$remaining === 0){
+                    // in the order of the given array, not the order of completion
+                    $self->resolveWith(array_replace(array_intersect_key($promises, $results), $results));
+                }
+            }, static function(Throwable $throwable) use ($self) : void{
+                $self->rejectWith($throwable);
+            });
+        }
+        return $self;
+    }
+
+    /**
+     * A promise resolved with the result of the first given promise that resolves, or rejected with
+     * {@see AllRejectedException} when all of them are rejected
+     *
+     * @phpstan-template T
+     * @phpstan-param array<array-key, AwaitablePromise<T>> $promises
+     * @phpstan-return self<T>
+     */
+    public static function any(array $promises) : self{
+        $resolver = new PromiseResolver();
+        $self = new self($resolver->getPromise(), $resolver);
+        if($promises === []){
+            $self->rejectWith(new AllRejectedException([]));
+            return $self;
+        }
+        $throwables = [];
+        $remaining = count($promises);
+        foreach($promises as $key => $promise){
+            $promise->listen(static function(mixed $value) use ($self) : void{
+                $self->resolveWith($value);
+            }, static function(Throwable $throwable) use ($self, $key, $promises, &$throwables, &$remaining) : void{
+                $throwables[$key] = $throwable;
+                if(--$remaining === 0){
+                    $self->rejectWith(new AllRejectedException(array_replace(array_intersect_key($promises, $throwables), $throwables)));
+                }
+            });
+        }
+        return $self;
+    }
+
+    /**
      * Call the listener now if the promise is settled, otherwise when it settles
      *
      * @phpstan-param Closure(TValue) : void $onSuccess

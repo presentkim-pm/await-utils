@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace kim\present\awaitutils\tests;
 
 use Generator;
+use kim\present\awaitutils\AllRejectedException;
 use kim\present\awaitutils\AwaitablePromise;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -319,5 +320,36 @@ final class AwaitablePromiseTest extends TestCase{
             self::assertNull($v);
         });
         self::assertTrue($called);
+    }
+
+    public function testAllKeepsKeysAndOrder() : void{
+        $a = $this->pending();
+        $b = $this->pending();
+        $got = null;
+        AwaitablePromise::all(["a" => AwaitablePromise::g2p($a->generator), "b" => AwaitablePromise::g2p($b->generator)])
+            ->then(function(array $v) use (&$got) : void{
+                $got = $v;
+            });
+        $b->resolve(2);
+        self::assertNull($got);
+        $a->resolve(1);
+        self::assertSame(["a" => 1, "b" => 2], $got);
+    }
+
+    public function testAnyResolvesWithFirstAndRejectsWhenAllFail() : void{
+        $got = null;
+        AwaitablePromise::any([AwaitablePromise::g2p($this->failing(new \RuntimeException("x"))), AwaitablePromise::r2p(7)])
+            ->then(function($v) use (&$got) : void{
+                $got = $v;
+            });
+        self::assertSame(7, $got);
+
+        $caught = null;
+        AwaitablePromise::any(["p" => AwaitablePromise::g2p($this->failing(new \RuntimeException("y")))])
+            ->catch(function(AllRejectedException $e) use (&$caught) : void{
+                $caught = $e;
+            });
+        self::assertInstanceOf(AllRejectedException::class, $caught);
+        self::assertSame("y", $caught->getThrowables()["p"]->getMessage());
     }
 }
