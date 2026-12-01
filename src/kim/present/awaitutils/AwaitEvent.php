@@ -80,13 +80,14 @@ final class AwaitEvent{
                 $event, $filter, $plugin, $priority, $handleCancelled, $handlerList, &$listener
             ) : void{
                 $done = false;
-                /** @phpstan-param TEvent $called */
                 $handler = static function(Event $called) use ($filter, $resolve, $reject, &$done) : void{
                     if($done){
                         return;
                     }
+                    /** @phpstan-var TEvent $typed */
+                    $typed = $called;
                     try{
-                        $matches = $filter === null || $filter($called);
+                        $matches = $filter === null || $filter($typed);
                     }catch(Throwable $throwable){
                         $done = true;
                         $reject($throwable);
@@ -98,6 +99,7 @@ final class AwaitEvent{
                     }
                 };
                 $timings = Timings::getEventHandlerTimings($event, "await-utils:AwaitEvent", $plugin->getDescription()->getFullName());
+                /** @phpstan-var RegisteredListener<TEvent> $listener */
                 $listener = new RegisteredListener($handler, $priority, $plugin, $handleCancelled, $timings);
                 $handlerList->register($listener);
             });

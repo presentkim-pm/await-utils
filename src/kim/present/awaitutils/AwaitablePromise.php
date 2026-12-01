@@ -217,7 +217,9 @@ final class AwaitablePromise{
      */
     public static function all(array $promises) : self{
         if($promises === []){
-            return self::r2p([]);
+            /** @phpstan-var self<array<TKey, T>> $empty */
+            $empty = self::r2p([]);
+            return $empty;
         }
         $resolver = new PromiseResolver();
         $self = new self($resolver->getPromise(), $resolver);
@@ -227,8 +229,11 @@ final class AwaitablePromise{
             $promise->listen(static function(mixed $value) use ($self, $key, $promises, &$results, &$remaining) : void{
                 $results[$key] = $value;
                 if(--$remaining === 0){
-                    // in the order of the given array, not the order of completion
-                    $self->resolveWith(array_replace(array_intersect_key($promises, $results), $results));
+                    $ordered = []; // in the order of the given array, not the order of completion
+                    foreach($promises as $k => $_){
+                        $ordered[$k] = $results[$k];
+                    }
+                    $self->resolveWith($ordered);
                 }
             }, static function(Throwable $throwable) use ($self) : void{
                 $self->rejectWith($throwable);
@@ -260,7 +265,11 @@ final class AwaitablePromise{
             }, static function(Throwable $throwable) use ($self, $key, $promises, &$throwables, &$remaining) : void{
                 $throwables[$key] = $throwable;
                 if(--$remaining === 0){
-                    $self->rejectWith(new AllRejectedException(array_replace(array_intersect_key($promises, $throwables), $throwables)));
+                    $ordered = [];
+                    foreach($promises as $k => $_){
+                        $ordered[$k] = $throwables[$k];
+                    }
+                    $self->rejectWith(new AllRejectedException($ordered));
                 }
             });
         }
